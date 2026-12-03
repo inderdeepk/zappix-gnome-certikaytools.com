@@ -1,16 +1,16 @@
 // serverCard.js — the per-server panel inside the dropdown.
 //
 // Owns three things a bare list cannot express:
-//   • a header that answers "is this server healthy?" in one glance;
-//   • a host list that reconciles instead of rebuilding, so a 30-second poll
-//     does not destroy hover state, scroll position or the tooltip under the
-//     pointer;
+//   • the host list, which reconciles instead of rebuilding, so a 30-second
+//     poll does not destroy hover state, scroll position or the tooltip under
+//     the pointer;
+//   • each host's identity row (only when there is more than one host — a
+//     single host is named in the dashboard header instead);
 //   • a degraded state that keeps the last good numbers on screen and explains
 //     the failure in place of the data.
 //
 // Shape:
 //
-//   ● Production                      4 hosts · 2 problems   ↻
 //   ┌───────────────────────────────────────────────────────────┐
 //   │ ● web-01  10.0.0.4:10050                                  │
 //   │ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐      │
@@ -19,6 +19,9 @@
 //   └───────────────────────────────────────────────────────────┘
 //   ▲ disaster  Disk /var is 94% full
 //   Updated 12s ago
+//
+// The server name and its summary live in `Dashboard`'s single header; this
+// card starts with content so the popup does not repeat the name.
 //
 // Shell-side module (St/Clutter).
 
@@ -30,12 +33,13 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { StatusDot } from './widgets/statusDot.js';
 import { MetricTile } from './widgets/metricTile.js';
-import { SEVERITY, severityClass } from '../model/severity.js';
-import { SERVER_STATUS, describeServer } from '../monitor/snapshotStore.js';
+import { hostStatusLabel } from './hostStatus.js';
+import { severityClass } from '../model/severity.js';
+import { SERVER_STATUS, hostHealth } from '../monitor/snapshotStore.js';
 import { DENSITY_TOKENS } from '../shared/appearance.js';
 import { zabbixLogoIcon } from '../shared/brand.js';
 import { formatClockTime, formatRelativeTime } from '../shared/format.js';
-import { gettext as _, ngettext, format } from '../shared/i18n.js';
+import { gettext as _, format } from '../shared/i18n.js';
 
 /** Tiles per row. Two reads well at every density and keeps cards narrow. */
 const TILES_PER_ROW = 2;
@@ -50,12 +54,11 @@ export const ServerCard = GObject.registerClass(
     class ServerCard extends St.BoxLayout {
         /**
          * @param {object} params
-         * @param {() => void} params.onRefresh
          * @param {() => void} params.onOpenFrontend
          * @param {number} [params.maxListHeight=420]
          */
         constructor(params = {}) {
-            const { onRefresh, onOpenFrontend, maxListHeight, ...stParams } = params;
+            const { onOpenFrontend, maxListHeight, ...stParams } = params;
 
             super({
                 style_class: 'zappix-card',
@@ -64,8 +67,7 @@ export const ServerCard = GObject.registerClass(
                 ...stParams,
             });
 
-            this._onRefresh = onRefresh ?? (() => { });
-            this._onOpenFrontend = onOpenFrontend ?? (() => { });
+            this._onOpenFrontend = onOpenFrontend ?? (() => {});
             this._maxListHeight = maxListHeight ?? 560;
 
             this._hostSections = new Map();
@@ -73,57 +75,12 @@ export const ServerCard = GObject.registerClass(
             this._reduceMotion = false;
             this._now = Date.now() / 1000;
 
-            this._buildHeader();
             this._buildScrollArea();
             this._buildProblems();
             this._buildFooter();
         }
 
         // ── construction ────────────────────────────────────────────────────
-
-        _buildHeader() {
-            this._header = new St.BoxLayout({
-                style_class: 'zappix-card-head',
-                vertical: false,
-                x_expand: true,
-            });
-            this.add_child(this._header);
-
-            this._dot = new StatusDot();
-            this._header.add_child(this._dot);
-
-            const titles = new St.BoxLayout({
-                style_class: 'zappix-card-titles',
-                vertical: true,
-                x_expand: true,
-            });
-            this._header.add_child(titles);
-
-            this._title = new St.Label({
-                style_class: 'zappix-card-title',
-                text: '',
-            });
-            titles.add_child(this._title);
-
-            this._subtitle = new St.Label({
-                style_class: 'zappix-card-subtitle',
-                text: '',
-            });
-            titles.add_child(this._subtitle);
-
-            this._refreshButton = new St.Button({
-                style_class: 'zappix-icon-button',
-                child: new St.Icon({
-                    icon_name: 'view-refresh-symbolic',
-                    style_class: 'zappix-icon-button-icon',
-                }),
-                can_focus: true,
-                accessible_name: _('Refresh now'),
-                reactive: true,
-            });
-            this._refreshButton.connect('clicked', () => this._onRefresh());
-            this._header.add_child(this._refreshButton);
-        }
 
         _buildScrollArea() {
             this._scroll = new St.ScrollView({
@@ -215,12 +172,6 @@ export const ServerCard = GObject.registerClass(
             this._reduceMotion = reduceMotion;
             this._now = nowSeconds ?? Date.now() / 1000;
 
-            this._title.text = snapshot.label || _('Zabbix');
-            this._subtitle.text = describeServer(snapshot, (singular, plural, count) =>
-                ngettext(singular, plural, count),
-            );
-
-            this._applyHeaderState(snapshot);
             this._renderHosts(snapshot);
             this._renderProblems(snapshot);
             this._renderFooter(snapshot);
@@ -229,33 +180,11 @@ export const ServerCard = GObject.registerClass(
         /**
          * @param {object} snapshot
          */
-        _applyHeaderState(snapshot) {
-            const severity =
-                snapshot.status === SERVER_STATUS.ERROR
-                    ? SEVERITY.CRIT
-                    : (snapshot.worstSeverity ?? SEVERITY.OK);
-
-            this._dot.setSeverity(severity);
-            this._dot.setPulsing(snapshot.status === SERVER_STATUS.LOADING, this._reduceMotion);
-
-            if (snapshot.status === SERVER_STATUS.ERROR) {
-                this._subtitle.text = snapshot.error || _('Unreachable');
-                this._subtitle.add_style_class_name('zappix-text-crit');
-            } else {
-                this._subtitle.remove_style_class_name('zappix-text-crit');
-            }
-
-            const busy =
-                snapshot.status === SERVER_STATUS.LOADING && snapshot.errorKind !== 'credentials';
-            this._refreshButton.reactive = !busy;
-            this._refreshButton.opacity = busy ? 120 : 255;
-        }
-
-        /**
-         * @param {object} snapshot
-         */
         _renderHosts(snapshot) {
             const visible = new Set();
+            // A single host is named in the dashboard header subtitle;
+            // repeating it above its own tiles reads as a second server name.
+            const showIdentity = (snapshot.hosts?.length ?? 0) > 1;
 
             for (const host of snapshot.hosts ?? []) {
                 visible.add(host.hostId);
@@ -264,11 +193,13 @@ export const ServerCard = GObject.registerClass(
                     section.update(host, {
                         density: this._density,
                         reduceMotion: this._reduceMotion,
+                        showIdentity,
                     });
                 } else {
                     const created = new HostSection(host, {
                         density: this._density,
                         reduceMotion: this._reduceMotion,
+                        showIdentity,
                     });
                     this._hostSections.set(host.hostId, created);
                     this._hostList.add_child(created);
@@ -294,20 +225,20 @@ export const ServerCard = GObject.registerClass(
          */
         _applyScrollHeight() {
             // The list may use whatever the popup can spare: the monitor, minus
-            // the panel and the chrome around the list (header, card head,
-            // problems, footer, padding). A flat 45 % of the monitor was not
-            // enough for three rows of tiles on a short laptop screen and cut
-            // the second row in half.
+            // the panel and the chrome around the list (header, problems,
+            // footer, padding). A flat 45 % of the monitor was not enough for
+            // three rows of tiles on a short laptop screen and cut the second
+            // row in half.
             const monitorHeight = Main.layoutManager?.primaryMonitor?.height ?? 1080;
             const panelHeight = Main.panel?.height ?? 32;
             // Monitor and panel heights are stage pixels, which on X11 at 2× are
             // physical; the constants below are logical. Unscaled, the 560 px
             // cap became 280 px and a single five-tile host scrolled.
             const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-            // Header + card head + footer + popup padding. Deliberately tight:
-            // this is what decides whether the last row of tiles is visible
-            // without scrolling on a short screen.
-            const chrome = 150 * scale;
+            // Header + footer + popup padding. Deliberately tight: this is what
+            // decides whether the last row of tiles is visible without scrolling
+            // on a short screen.
+            const chrome = 120 * scale;
             const limit = Math.max(
                 180 * scale,
                 Math.min(this._maxListHeight * scale, monitorHeight - panelHeight - chrome),
@@ -413,7 +344,7 @@ export const ServerCard = GObject.registerClass(
 );
 
 /**
- * One host: a small identity row above its tile grid.
+ * One host: an optional identity row above its tile grid.
  *
  * Kept as its own class so the card can reconcile by host id instead of
  * rebuilding the grid on every poll.
@@ -428,8 +359,10 @@ const HostSection = GObject.registerClass(
          * @param {object} options
          * @param {string} options.density
          * @param {boolean} options.reduceMotion
+         * @param {boolean} [options.showIdentity=true] false when the card
+         *   already names this host in its header (single-host servers)
          */
-        constructor(host, { density, reduceMotion }) {
+        constructor(host, { density, reduceMotion, showIdentity = true }) {
             super({
                 style_class: 'zappix-host',
                 vertical: true,
@@ -438,22 +371,23 @@ const HostSection = GObject.registerClass(
 
             this._densityClass = density;
 
-            const head = new St.BoxLayout({
+            this._head = new St.BoxLayout({
                 style_class: 'zappix-host-head',
                 vertical: false,
                 x_expand: true,
+                visible: showIdentity,
             });
-            this.add_child(head);
+            this.add_child(this._head);
 
             this._dot = new StatusDot({ style_class: 'zappix-dot zappix-dot-small' });
-            head.add_child(this._dot);
+            this._head.add_child(this._dot);
 
             const identity = new St.BoxLayout({
                 style_class: 'zappix-host-identity',
                 vertical: false,
                 x_expand: true,
             });
-            head.add_child(identity);
+            this._head.add_child(identity);
 
             this._name = new St.Label({
                 style_class: 'zappix-host-name',
@@ -477,7 +411,7 @@ const HostSection = GObject.registerClass(
                 y_align: Clutter.ActorAlign.CENTER,
                 visible: false,
             });
-            head.add_child(this._status);
+            this._head.add_child(this._status);
 
             this._tileRows = new St.BoxLayout({
                 style_class: 'zappix-tile-rows',
@@ -489,40 +423,27 @@ const HostSection = GObject.registerClass(
             /** @type {MetricTile[]} */
             this._tiles = [];
 
-            this.update(host, { density, reduceMotion });
+            this.update(host, { density, reduceMotion, showIdentity });
         }
 
         /**
          * @param {object} host
          * @param {object} options
+         * @param {boolean} [options.showIdentity=true]
          */
-        update(host, { density, reduceMotion }) {
+        update(host, { density, reduceMotion, showIdentity = true }) {
+            this._head.visible = showIdentity;
             this._name.text = host.name;
             this._endpoint.text = host.endpoint;
             this._endpoint.visible = Boolean(host.endpoint);
 
-            // What the host dot means, most specific first. Staleness outranks
-            // the interface flag because an active-only agent reports its
-            // availability as Unknown even while data is flowing — the newest
-            // reading is the only honest signal that collection still works.
-            let severity = host.worstSeverity;
-            let status = '';
+            const health = hostHealth(host);
+            const status = hostStatusLabel(health.status);
 
-            if (host.maintenance) {
-                severity = SEVERITY.MAINTENANCE;
-                status = _('In maintenance');
-            } else if (host.availability === 'unavailable') {
-                severity = SEVERITY.CRIT;
-                status = _('Agent unreachable');
-            } else if (host.stale) {
-                severity = SEVERITY.UNKNOWN;
-                status = _('No new data');
-            }
-
-            this._dot.setSeverity(severity);
+            this._dot.setSeverity(health.severity);
             this._status.text = status;
             this._status.visible = status !== '';
-            this._status.style_class = `zappix-host-status zappix-text-${severity}`;
+            this._status.style_class = `zappix-host-status zappix-text-${health.severity}`;
 
             const tokens = DENSITY_TOKENS[density] ?? DENSITY_TOKENS.comfortable;
             const metrics = host.metrics ?? [];

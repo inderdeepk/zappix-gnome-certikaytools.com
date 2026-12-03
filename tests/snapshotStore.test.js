@@ -8,6 +8,8 @@ import {
     credentialWaitSnapshot,
     describeServer,
     failureSnapshot,
+    hostHealth,
+    HOST_STATUS,
     initialSnapshot,
     isStale,
     metricHeadline,
@@ -450,6 +452,51 @@ await runTests([
         'describeServer still says Connecting for a first-time load',
         () => {
             assertEqual(describeServer(initialSnapshot(SERVER)), 'Connecting…');
+        },
+    ],
+    [
+        'hostHealth reports maintenance before any other state',
+        () => {
+            const health = hostHealth({
+                maintenance: true,
+                availability: 'unavailable',
+                stale: true,
+                worstSeverity: SEVERITY.CRIT,
+            });
+            assertEqual(health.severity, SEVERITY.MAINTENANCE);
+            assertEqual(health.status, HOST_STATUS.MAINTENANCE);
+        },
+    ],
+    [
+        'hostHealth reports an unreachable agent',
+        () => {
+            const health = hostHealth({ availability: 'unavailable', stale: true });
+            assertEqual(health.severity, SEVERITY.CRIT);
+            assertEqual(health.status, HOST_STATUS.UNREACHABLE);
+        },
+    ],
+    [
+        'hostHealth reports stale data over a calm metric',
+        () => {
+            const health = hostHealth({
+                availability: 'unknown',
+                stale: true,
+                worstSeverity: SEVERITY.OK,
+            });
+            assertEqual(health.severity, SEVERITY.UNKNOWN);
+            assertEqual(health.status, HOST_STATUS.STALE);
+        },
+    ],
+    [
+        'hostHealth falls back to the worst metric severity',
+        () => {
+            const health = hostHealth({
+                availability: 'available',
+                stale: false,
+                worstSeverity: SEVERITY.WARN,
+            });
+            assertEqual(health.severity, SEVERITY.WARN);
+            assertEqual(health.status, '');
         },
     ],
     [

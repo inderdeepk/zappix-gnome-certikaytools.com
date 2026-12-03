@@ -80,7 +80,7 @@
 /* ── Header ─────────────────────────────────────────────────────────── */
 
 .zappix-header {
-    spacing: 8px;
+    spacing: 9px;
     padding: 0 2px 2px 2px;
 }
 
@@ -88,13 +88,19 @@
     icon-size: 16px;
 }
 
-/* The brand is chrome, not content: it steps back so the server name below
-   is the first thing read. */
-.zappix-title {
-    font-size: 0.9em;
+.zappix-header-titles {
+    spacing: 1px;
+}
+
+.zappix-header-title {
+    font-size: 1.1em;
     font-weight: bold;
-    color: rgba(255, 255, 255, 0.55);
-    letter-spacing: 0.6px;
+    color: rgba(255, 255, 255, 0.94);
+}
+
+.zappix-header-subtitle {
+    font-size: 0.82em;
+    color: rgba(255, 255, 255, 0.58);
 }
 
 .zappix-icon-button {
@@ -122,6 +128,10 @@
 .zappix-switcher {
     spacing: 6px;
     padding: 0 2px;
+}
+
+.zappix-switcher-pills {
+    spacing: 6px;
 }
 
 .zappix-switcher-pill {
@@ -169,26 +179,6 @@
 
 .zappix-card {
     spacing: 10px;
-}
-
-.zappix-card-head {
-    spacing: 9px;
-    padding: 0 2px;
-}
-
-.zappix-card-titles {
-    spacing: 1px;
-}
-
-.zappix-card-title {
-    font-size: 1.1em;
-    font-weight: bold;
-    color: rgba(255, 255, 255, 0.94);
-}
-
-.zappix-card-subtitle {
-    font-size: 0.82em;
-    color: rgba(255, 255, 255, 0.58);
 }
 
 .zappix-scroll {
@@ -356,11 +346,6 @@
 .zappix-dot-small {
     width: 6px;
     height: 6px;
-}
-
-.zappix-dot-large {
-    width: 9px;
-    height: 9px;
 }
 
 /* ── Severity ───────────────────────────────────────────────────────────
@@ -539,7 +524,7 @@
     border-color: rgba(0, 0, 0, 0.09);
 }
 
-.zappix-light .zappix-card-title,
+.zappix-light .zappix-header-title,
 .zappix-light .zappix-host-name,
 .zappix-light .zappix-tile-value,
 .zappix-light .zappix-empty-title {
@@ -554,7 +539,8 @@
 }
 
 .zappix-light .zappix-tile-value.zappix-text-crit,
-.zappix-light .zappix-host-status.zappix-text-crit {
+.zappix-light .zappix-host-status.zappix-text-crit,
+.zappix-light .zappix-header-subtitle.zappix-text-crit {
     color: #c92a3a;
 }
 
@@ -576,8 +562,7 @@
     border-color: rgba(255, 255, 255, 0.18);
 }
 
-.zappix-light .zappix-title,
-.zappix-light .zappix-card-subtitle,
+.zappix-light .zappix-header-subtitle,
 .zappix-light .zappix-empty-body {
     color: rgba(20, 22, 28, 0.62);
 }

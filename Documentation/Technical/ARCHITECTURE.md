@@ -202,15 +202,20 @@ number is already a percentage, so no guessing is needed for the common case.
 └── `PanelGauge`: Cairo ring (level · severity · pulse/flatline · problem badge) + value label
 └── `menu.box` (`.zappix-menu-content`)
     └── `Dashboard`
-        ├── header: dot, title, refresh-all, settings
-        ├── switcher: one pill per server (only when > 1)
+        ├── header: brand mark, dot, server name + host/problem summary, refresh, settings
+        ├── switcher: worst-status dot, one pill per server, refresh-all (only when > 1)
         ├── `ServerCard`
-        │   ├── card header: dot, label, "4 hosts · 2 problems", refresh
-        │   ├── `St.ScrollView` → `HostSection` per host
+        │   ├── `St.ScrollView` → `HostSection` per host (identity row only when > 1)
         │   │   └── `MetricTile` × N, two per row
         │   ├── problems list (max 3 rows + "and N more")
         │   └── footer: "Updated 12s ago · Zabbix 7.0.32" + "Open Zabbix"
         └── empty state (no servers)
+
+A server with a single host folds that host's name and state (and its
+interface when nothing more urgent needs the space) into the header subtitle,
+which keeps the common setup to one name line. Dropping the separate brand row
+was deliberate: the brand mark now sits beside the server name, and the server
+name is the first text read.
 
 `ServerCard` and `HostSection` **reconcile** rather than rebuild: a poll updates
 existing tiles in place. Rebuilding would destroy hover state and scroll

@@ -53,11 +53,16 @@ If it fails, the message names the layer:
 | **Hover the icon** | the dropdown opens after ~0.2 s |
 | **Move away** | it closes after ~0.4 s — enough time to cross the gap |
 | **Click the icon** | opens and stays until you click elsewhere or press Escape |
-| **⟳** in the card header | refresh this server now |
-| **⟳** in the top row | refresh every server |
+| **⟳** in the header | refresh the server shown now |
+| **⟳** at the end of the server pills | refresh every server |
 | **⚙** | open preferences |
 | **Open Zabbix** | open this server's frontend in your browser |
-| **Server pills** (top row) | switch which server the card shows; only appears with 2+ servers |
+| **Server pills** (below the header) | switch which server the card shows; only appears with 2+ servers |
+
+With one host, its name and state (plus the address when nothing more urgent
+needs the space) appear under the server name, so there is only one name line.
+With several hosts, each host gets its own row above its tiles so you can tell
+them apart.
 
 ### Reading a tile
 

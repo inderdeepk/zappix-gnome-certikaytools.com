@@ -1,9 +1,10 @@
-// statusDot.js — the small severity dot used in card headers and host rows.
+// statusDot.js — the small severity dot used in the dashboard header, the
+// server switcher and host rows.
 //
-// One widget for every place a dot appears in the dropdown (popup header, card
-// header, host row) so the colour language is literally the same object.
-// The panel draws its own mark — see `panelGauge.js`. The pulse used while
-// connecting honours the reduce-motion preference.
+// One widget for every place a dot appears in the dropdown so the colour
+// language is literally the same object. The panel draws its own mark — see
+// `panelGauge.js`. The pulse used while connecting honours the reduce-motion
+// preference.
 //
 // Shell-side module (St/Clutter).
 

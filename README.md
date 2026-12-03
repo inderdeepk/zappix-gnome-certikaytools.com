@@ -11,7 +11,7 @@ agent on your desktop, nothing to install on the server beyond Zabbix itself.
 
 ```
 ┌──────────────────────────────────────────────────────┐
-│ ● Production           4 hosts · 2 problems   ⟳  ⚙   │
+│ [Z] ● Production       4 hosts · 2 problems   ⟳  ⚙   │
 │ ┌────────────────────┐ ┌────────────────────┐        │
 │ │ CPU           ▲    │ │ Memory             │        │
 │ │ 87%                │ │ 45%                │        │

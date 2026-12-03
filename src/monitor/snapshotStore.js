@@ -288,6 +288,37 @@ function gaugeFraction(metricView) {
     return Math.min(1, Math.max(0, numeric / 100));
 }
 
+/** Host-level health states that override the metric severity. */
+export const HOST_STATUS = Object.freeze({
+    MAINTENANCE: 'maintenance',
+    UNREACHABLE: 'unreachable',
+    STALE: 'stale',
+});
+
+/**
+ * Health of one host, most specific reason first.
+ *
+ * Staleness outranks the metric severity because an active-only agent reports
+ * its availability as Unknown even while data is flowing — the newest reading
+ * is the only honest signal that collection still works.
+ *
+ * @param {object} host normalised host snapshot
+ * @returns {{severity: string, status: string}} `status` is a HOST_STATUS value
+ *   or '' when the host has no special state
+ */
+export function hostHealth(host) {
+    if (host?.maintenance) {
+        return { severity: SEVERITY.MAINTENANCE, status: HOST_STATUS.MAINTENANCE };
+    }
+    if (host?.availability === 'unavailable') {
+        return { severity: SEVERITY.CRIT, status: HOST_STATUS.UNREACHABLE };
+    }
+    if (host?.stale) {
+        return { severity: SEVERITY.UNKNOWN, status: HOST_STATUS.STALE };
+    }
+    return { severity: host?.worstSeverity ?? SEVERITY.UNKNOWN, status: '' };
+}
+
 /**
  * One-line description of a server card's header, e.g. `4 hosts · 2 problems`.
  *

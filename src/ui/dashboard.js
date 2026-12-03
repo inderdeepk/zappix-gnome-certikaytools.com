@@ -2,12 +2,18 @@
 //
 // Composition, top to bottom:
 //
-//   Zappix            ●   ⟳   ⚙      title row + global actions
-//   ( Prod ) ( Staging )             server switcher, only when >1
-//   ● Production         4 hosts · 2 problems
-//   …host sections…
+//   [Z] ● Production      4 hosts · 2 problems      ⟳  ⚙
+//   ( Prod ) ( Staging )                            ⟳      switcher only when >1
+//   ● web-01  10.0.0.4:10050                               host row only when >1
+//   …tiles…
 //   ▲ disaster  Disk /var is 94% full   14:02
 //   Updated 12s ago              Open Zabbix
+//
+// The header is the only place a server is named: the brand mark, status dot,
+// server label and summary share one row. A server with a single host folds
+// that host's name, interface and state into the subtitle, so the common
+// one-server, one-host setup reads as one header instead of three stacked
+// name rows.
 //
 // The dashboard is a plain St container added to a PopupMenu's box rather than
 // a series of PopupMenuItems. That is a deliberate choice: menu items bring
@@ -19,13 +25,15 @@
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
+import Pango from 'gi://Pango';
 
 import { ServerCard } from './serverCard.js';
 import { StatusDot } from './widgets/statusDot.js';
-import { SEVERITY } from '../model/severity.js';
-import { SERVER_STATUS } from '../monitor/snapshotStore.js';
+import { hostStatusLabel } from './hostStatus.js';
+import { SEVERITY, worstSeverity } from '../model/severity.js';
+import { describeServer, hostHealth, SERVER_STATUS } from '../monitor/snapshotStore.js';
 import { zabbixLogoIcon } from '../shared/brand.js';
-import { gettext as _ } from '../shared/i18n.js';
+import { gettext as _, ngettext } from '../shared/i18n.js';
 
 export const Dashboard = GObject.registerClass(
     {
@@ -70,31 +78,45 @@ export const Dashboard = GObject.registerClass(
             });
             this.add_child(header);
 
-            this._headerDot = new StatusDot({ style_class: 'zappix-dot zappix-dot-large' });
-            header.add_child(this._headerDot);
-
             header.add_child(
                 new St.Icon({
                     gicon: zabbixLogoIcon(),
                     style_class: 'zappix-brand-icon',
                     y_align: Clutter.ActorAlign.CENTER,
+                    accessible_name: _('Zappix'),
                 }),
             );
 
-            const title = new St.Label({
-                style_class: 'zappix-title',
-                text: 'Zappix',
+            this._dot = new StatusDot();
+            header.add_child(this._dot);
+
+            const titles = new St.BoxLayout({
+                style_class: 'zappix-header-titles',
+                vertical: true,
                 x_expand: true,
                 y_align: Clutter.ActorAlign.CENTER,
             });
-            header.add_child(title);
+            header.add_child(titles);
 
-            this._refreshAllButton = this._iconButton(
-                'view-refresh-symbolic',
-                _('Refresh all servers'),
-                () => this._invoke('onRefreshAll'),
+            this._title = new St.Label({
+                style_class: 'zappix-header-title',
+                text: '',
+            });
+            this._title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+            titles.add_child(this._title);
+
+            this._subtitle = new St.Label({
+                style_class: 'zappix-header-subtitle',
+                text: '',
+                visible: false,
+            });
+            this._subtitle.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+            titles.add_child(this._subtitle);
+
+            this._refreshButton = this._iconButton('view-refresh-symbolic', _('Refresh now'), () =>
+                this._invoke('onRefresh', this._activeServerId),
             );
-            header.add_child(this._refreshAllButton);
+            header.add_child(this._refreshButton);
 
             this._settingsButton = this._iconButton(
                 'emblem-system-symbolic',
@@ -112,11 +134,31 @@ export const Dashboard = GObject.registerClass(
                 visible: false,
             });
             this.add_child(this._switcher);
+
+            // One dot for the worst state across every server: the header dot
+            // above describes only the server that is currently shown.
+            this._switcherDot = new StatusDot({ style_class: 'zappix-dot zappix-dot-small' });
+            this._switcher.add_child(this._switcherDot);
+
+            this._switcherPills = new St.BoxLayout({
+                style_class: 'zappix-switcher-pills',
+                vertical: false,
+                x_expand: true,
+            });
+            this._switcher.add_child(this._switcherPills);
+
+            // Lives beside the pills, not in the header: two identical refresh
+            // icons side by side would not say which one refreshes what.
+            this._refreshAllButton = this._iconButton(
+                'view-refresh-symbolic',
+                _('Refresh all servers'),
+                () => this._invoke('onRefreshAll'),
+            );
+            this._switcher.add_child(this._refreshAllButton);
         }
 
         _buildCard() {
             this._card = new ServerCard({
-                onRefresh: () => this._invoke('onRefresh', this._activeServerId),
                 onOpenFrontend: () => this._invoke('onOpenFrontend', this._activeServerId),
                 visible: false,
             });
@@ -199,21 +241,26 @@ export const Dashboard = GObject.registerClass(
             this._emptyState.visible = !hasServers;
             this._card.visible = hasServers;
             this._switcher.visible = multiServer;
-            // With one server the card's own dot and refresh say the same thing;
-            // repeating them in the header only adds a third green dot.
-            this._headerDot.visible = multiServer;
-            this._refreshAllButton.visible = multiServer;
 
-            this._renderHeaderDot();
-
-            if (!hasServers) return;
+            if (!hasServers) {
+                this._renderIdleHeader();
+                return;
+            }
 
             const active = this._resolveActive(snapshots, activeServerId);
-            this._renderSwitcher(snapshots);
-
-            if (active) {
-                this._card.update(active, { density, reduceMotion, nowSeconds });
+            if (!active) {
+                this._renderIdleHeader();
+                return;
             }
+
+            this._renderHeader(active);
+
+            if (multiServer) {
+                this._renderSwitcherDot();
+                this._renderSwitcher(snapshots);
+            }
+
+            this._card.update(active, { density, reduceMotion, nowSeconds });
         }
 
         /**
@@ -257,7 +304,132 @@ export const Dashboard = GObject.registerClass(
             );
         }
 
-        _renderHeaderDot() {
+        /**
+         * One header row for the active server: dot, name, summary and actions.
+         *
+         * @param {object} snapshot
+         */
+        _renderHeader(snapshot) {
+            this._dot.visible = true;
+            this._refreshButton.visible = true;
+            this._title.text = snapshot.label || _('Zabbix');
+
+            this._applyHeaderState(snapshot);
+
+            const subtitle = this._headerSubtitle(snapshot);
+            this._subtitle.text = subtitle.text;
+            this._subtitle.visible = subtitle.text !== '';
+            if (subtitle.critical) this._subtitle.add_style_class_name('zappix-text-crit');
+            else this._subtitle.remove_style_class_name('zappix-text-crit');
+        }
+
+        /** Header for "no servers yet": brand and settings, no server state. */
+        _renderIdleHeader() {
+            this._dot.visible = false;
+            this._refreshButton.visible = false;
+            this._title.text = _('Zappix');
+            this._subtitle.text = '';
+            this._subtitle.visible = false;
+            this._subtitle.remove_style_class_name('zappix-text-crit');
+        }
+
+        /**
+         * Header subtitle for the active server.
+         *
+         * A single host replaces the generic "1 host" count with its own name
+         * and state (or its endpoint when the host and server names coincide).
+         * That keeps one name line in the common setup and loses nothing: the
+         * host row is only meaningful when there is more than one host to tell
+         * apart.
+         *
+         * @param {object} snapshot
+         * @returns {{text: string, critical: boolean}}
+         */
+        _headerSubtitle(snapshot) {
+            const host = snapshot.hosts?.length === 1 ? snapshot.hosts[0] : null;
+            const summary = describeServer(snapshot, ngettext);
+            const failed = snapshot.status === SERVER_STATUS.ERROR;
+            const failure = snapshot.error || _('Unreachable');
+
+            const serverName = String(snapshot.label ?? '')
+                .trim()
+                .toLowerCase();
+            const hostName = String(host?.name ?? '').trim();
+            const name = hostName && hostName.toLowerCase() !== serverName ? hostName : '';
+
+            if (failed) {
+                // The error is the one thing a stale card must say.
+                return { text: [name, failure].filter(Boolean).join(' · '), critical: true };
+            }
+
+            if (!host) return { text: summary, critical: false };
+
+            const parts = [];
+            if (name) parts.push(name);
+
+            if (snapshot.status === SERVER_STATUS.OK) {
+                // Without a distinct host name the endpoint is the identity;
+                // with one it is secondary and yields to a state or problem.
+                if (!name && host.endpoint) parts.push(host.endpoint);
+
+                const status = hostStatusLabel(hostHealth(host).status);
+                if (status) parts.push(status);
+
+                const problems = snapshot.problems?.total ?? 0;
+                if (problems > 0) {
+                    parts.push(`${problems} ${ngettext('problem', 'problems', problems)}`);
+                }
+
+                if (name && !status && problems === 0 && host.endpoint) {
+                    parts.push(host.endpoint);
+                }
+            } else {
+                // Connecting or waiting for credentials: keep the host name
+                // and add the reason instead of replacing everything with it.
+                parts.push(summary);
+            }
+
+            return { text: parts.filter(Boolean).join(' · ') || summary, critical: false };
+        }
+
+        /**
+         * Severity and busy state of the server currently shown.
+         *
+         * @param {object} snapshot
+         */
+        _applyHeaderState(snapshot) {
+            const host = snapshot.hosts?.length === 1 ? snapshot.hosts[0] : null;
+            let severity = snapshot.worstSeverity ?? SEVERITY.OK;
+
+            if (host) {
+                const health = hostHealth(host);
+                // Maintenance is calm, so it must not be folded through
+                // `worstSeverity` (where it ties with OK). A real alarm still
+                // outranks it: maintenance suppresses the host's metrics, not
+                // an open problem on the server.
+                if (health.severity === SEVERITY.MAINTENANCE) {
+                    if (rank(severity) === 0) severity = SEVERITY.MAINTENANCE;
+                } else {
+                    severity = worstSeverity([severity, health.severity]);
+                }
+            }
+
+            if (snapshot.status === SERVER_STATUS.ERROR) severity = SEVERITY.CRIT;
+
+            this._dot.setSeverity(severity);
+            this._dot.setPulsing(snapshot.status === SERVER_STATUS.LOADING, this._reduceMotion);
+
+            const busy =
+                snapshot.status === SERVER_STATUS.LOADING && snapshot.errorKind !== 'credentials';
+            this._refreshButton.reactive = !busy;
+            this._refreshButton.opacity = busy ? 120 : 255;
+        }
+
+        /**
+         * Worst state across every server, shown beside the switcher because
+         * the header dot only describes the server currently on screen.
+         */
+        _renderSwitcherDot() {
             const worst = this._snapshots.reduce((current, snapshot) => {
                 if (snapshot.status === SERVER_STATUS.ERROR) return SEVERITY.CRIT;
                 return rank(snapshot.worstSeverity) > rank(current)
@@ -265,8 +437,8 @@ export const Dashboard = GObject.registerClass(
                     : current;
             }, SEVERITY.OK);
 
-            this._headerDot.setSeverity(this._snapshots.length === 0 ? SEVERITY.UNKNOWN : worst);
-            this._headerDot.setPulsing(
+            this._switcherDot.setSeverity(this._snapshots.length === 0 ? SEVERITY.UNKNOWN : worst);
+            this._switcherDot.setPulsing(
                 this._snapshots.some((snapshot) => snapshot.status === SERVER_STATUS.LOADING),
                 this._reduceMotion,
             );
@@ -276,7 +448,7 @@ export const Dashboard = GObject.registerClass(
          * @param {object[]} snapshots
          */
         _renderSwitcher(snapshots) {
-            this._switcher.destroy_all_children();
+            this._switcherPills.destroy_all_children();
 
             for (const snapshot of snapshots) {
                 const button = new St.Button({
@@ -292,7 +464,7 @@ export const Dashboard = GObject.registerClass(
                 }
 
                 button.connect('clicked', () => this._invoke('onSelectServer', snapshot.serverId));
-                this._switcher.add_child(button);
+                this._switcherPills.add_child(button);
             }
         }
 
