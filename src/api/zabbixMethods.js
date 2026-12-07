@@ -29,23 +29,6 @@ export const HISTORY_VALUE_TYPE = Object.freeze({
     TEXT: 4,
 });
 
-/** Severity labels returned by `problem.get` (`severity` 0..5). */
-export const PROBLEM_SEVERITY = Object.freeze({
-    0: 'not-classified',
-    1: 'information',
-    2: 'warning',
-    3: 'average',
-    4: 'high',
-    5: 'disaster',
-});
-
-/** Interface availability returned by `host.get`'s `selectInterfaces`. */
-export const INTERFACE_AVAILABILITY = Object.freeze({
-    0: 'unknown',
-    1: 'available',
-    2: 'unavailable',
-});
-
 /** Fields the dashboard needs from a host object. */
 export const HOST_OUTPUT_FIELDS = Object.freeze([
     'hostid',

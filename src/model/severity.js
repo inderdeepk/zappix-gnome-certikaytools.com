@@ -96,9 +96,9 @@ export function classifyPercent(value, thresholds, context = '') {
  * Classify a Zabbix problem severity (0..5).
  *
  * Zabbix's own scale maps cleanly onto the dashboard's three levels:
- * information is not an alarm, warning/average are amber, high/disaster are
- * red. "Not classified" is treated as amber because an operator still opened
- * it deliberately.
+ * information is below the alarm line (the panel still badges any open
+ * problem), warning/average are amber, high/disaster are red. "Not
+ * classified" stays below the alarm line for the same reason.
  *
  * @param {number|string} zabbixSeverity
  * @returns {string} one of SEVERITY

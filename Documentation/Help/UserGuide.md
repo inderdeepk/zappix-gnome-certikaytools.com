@@ -222,6 +222,12 @@ Recovery is not announced. If you want a notification when an incident clears,
 that is a Zabbix action (frontend → *Alerts → Actions*), not something the panel
 should duplicate.
 
+Zabbix **Information** and **Average** events are announced like any other new
+problem and appear in the list with their own severity colour. That is how
+positive signals such as the CN Companion *CAPACITY SLOT SEEN* and
+*RESERVATION BOOKED* triggers surface on the desktop as well as in email;
+they are not faults and never recolour the panel metric.
+
 ---
 
 ## Troubleshooting

@@ -112,6 +112,12 @@ VPS.
   [`Documentation/Help/DeliverEdge.md`](Documentation/Help/DeliverEdge.md) to
   connect to it: token, Access service token, host filter, and the item keys the
   tiles read — including why the Disk tile uses the `/hostfs` item.
+* **CN Companion VPS** — the companion repository provisions its own Zabbix 7.4
+  plane (Docker agent, `CN Companion by Zabbix agent` template) at
+  `http://<tailscale-ip>:8082`, host filter `cn-rv-bot`. Its
+  `Documentation/guides/MONITORING.md` is the runbook for the server, the token,
+  the alert action and the item keys; enable all nine tiles because that host
+  publishes every one of them.
 
 ## Documentation
 
